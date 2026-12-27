@@ -5,6 +5,13 @@
 //  Copyright © 2018 appgain.io All rights reserved.
 #import "Appgain.h"
 
+// Requests and replies hold user data, so they are logged in debug builds only.
+#ifdef DEBUG
+#define AGLog(...) NSLog(__VA_ARGS__)
+#else
+#define AGLog(...) do {} while (0)
+#endif
+
 @implementation  Appgain
 
 
@@ -41,6 +48,8 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
        whenFinish:(void (^)(NSURLResponse *, NSMutableDictionary *,NSError *))onComplete{
     
     initDone =  onComplete;
+    // SDK versions before 5 saved the project's master key on the device.
+    [[SdkKeys new] removeStoredParseMasterKey];
     //if no project or parser server is done sent to get parser server data
     if ([[[SdkKeys new] getUserID]  isEqual: @""] ) {
         [Appgain requestUserPermissionForUDID:trackAdvertisingId];
@@ -77,9 +86,9 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
 //        NSMutableDictionary *details = [NSMutableDictionary new];
 //        details[@"success"] = @"Appgian sdk already initalized before.";
         [Appgain updateUserData:nil whenFinish:^(NSURLResponse *response, NSMutableDictionary *result, NSError *error) {
-            NSLog(@"response %@",response);
-            NSLog(@"result %@",result);
-            NSLog(@"error %@",error);
+            AGLog(@"response %@",response);
+            AGLog(@"result %@",result);
+            AGLog(@"error %@",error);
             initDone(response,result,error);
         }];
     }
@@ -312,7 +321,7 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
     }
     
     
-    NSLog(@"smart_link_id %@",extra[@"smart_link_id"]);
+    AGLog(@"smart_link_id %@",extra[@"smart_link_id"]);
     if (extra[@"smart_link_id"]){
         details[@"smartlink_id"] = extra[@"smart_link_id"];
     }else{
@@ -343,9 +352,9 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
     }
     
     [[ServiceLayer new] postRequestWithURL: [UrlData updateMatchingData] withBodyData:details withParameters:details didFinish:^(NSURLResponse *response  , NSMutableDictionary * result,NSError * error) {
-        NSLog(@"result %@",result);
-        NSLog(@"response %@",response);
-        NSLog(@"error %@",error);
+        AGLog(@"result %@",result);
+        AGLog(@"response %@",response);
+        AGLog(@"error %@",error);
         onComplete(response,result,error);
     }];
 }
@@ -425,9 +434,9 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
 +(void)matchLink:(void (^)(NSURLResponse*, NSMutableDictionary*,NSError *))onComplete{
     
     [[ServiceLayer new] requestWithURL:[UrlData getmatcherLink] httpWay:@"GET" didFinish:^(NSURLResponse *response, NSMutableDictionary *result,NSError * error) {
-        NSLog(@"response %@",response);
-        NSLog(@"result %@",result);
-        NSLog(@"error %@",error);
+        AGLog(@"response %@",response);
+        AGLog(@"result %@",result);
+        AGLog(@"error %@",error);
         
         if (result[@"smart_link_id"]){
             smartLinkId = result[@"smart_link_id"];
@@ -705,9 +714,9 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
 
 +(void)updateUserData:(NSDictionary *)userData {
     [Appgain updateUserData:userData whenFinish:^(NSURLResponse *response, NSMutableDictionary *result, NSError *error) {
-        NSLog(@"response %@",response);
-        NSLog(@"result %@",result);
-        NSLog(@"error %@",error);
+        AGLog(@"response %@",response);
+        AGLog(@"result %@",result);
+        AGLog(@"error %@",error);
     }];
 }
 ///is called only on the first app run if matching succeeded

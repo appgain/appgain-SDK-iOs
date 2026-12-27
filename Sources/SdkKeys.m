@@ -137,6 +137,10 @@
     [defaults synchronize];
 }
 
+-(void) removeStoredParseMasterKey{
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:PARSE_MASTER_KEY];
+}
+
 ///in first time will be null so return true and set first run false
 -(NSString *)getFirstRun{
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
