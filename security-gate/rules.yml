@@ -1,0 +1,158 @@
+# Remote code execution and injection rules that Semgrep's public rules miss, mostly because our
+# server code runs on Deno. A value counts as untrusted when it comes from the request.
+rules:
+  - id: gate-js-dynamic-code
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text is run as code. If any part of it comes from outside, that is remote code execution.
+    metadata: {gate: true, owasp: "A03:2021 Injection", cwe: "CWE-94"}
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(..., $X)
+          - pattern: vm.runInNewContext($X, ...)
+          - pattern: vm.runInThisContext($X, ...)
+          - pattern: vm.runInContext($X, ...)
+      - pattern-not: eval("...")
+      - pattern-not: new Function("...")
+
+  - id: gate-js-shell-command
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A shell command is built from values. Pass the program and its arguments as a list, without a shell.
+    metadata: {gate: true, owasp: "A03:2021 Injection", cwe: "CWE-78"}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import $CP from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      $CP = require("$MOD")
+                      ...
+              - metavariable-regex: {metavariable: $MOD, regex: "^(node:)?child_process$"}
+              - pattern-either:
+                  - pattern: $CP.exec($CMD, ...)
+                  - pattern: $CP.execSync($CMD, ...)
+              - pattern-not: $CP.exec("...", ...)
+              - pattern-not: $CP.execSync("...", ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import {...} from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      const {...} = require("$MOD")
+                      ...
+              - metavariable-regex: {metavariable: $MOD, regex: "^(node:)?child_process$"}
+              - pattern-either:
+                  - pattern: exec($CMD, ...)
+                  - pattern: execSync($CMD, ...)
+              - pattern-not: exec("...", ...)
+              - pattern-not: execSync("...", ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: 'new Deno.Command("$SH", {..., args: ["$C", $CMD, ...], ...})'
+                  - pattern: 'Deno.run({..., cmd: ["$SH", "$C", $CMD, ...], ...})'
+              - metavariable-regex: {metavariable: $SH, regex: "^(.*/)?(ba|z|da)?sh$"}
+              - pattern-not: 'new Deno.Command("...", {..., args: ["...", "...", ...], ...})'
+              - pattern-not: 'Deno.run({..., cmd: ["...", "...", "...", ...], ...})'
+
+  - id: gate-js-request-to-command
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A value from the request reaches a command on this or another server. Check it against a fixed list or a strict pattern first.
+    metadata: {gate: true, owasp: "A03:2021 Injection", cwe: "CWE-78"}
+    pattern-sources: &request
+      - pattern: await $REQ.json()
+      - pattern: await $REQ.text()
+      - pattern: await $REQ.formData()
+      - pattern: $URL.searchParams.get(...)
+      - pattern: $REQ.body
+      - pattern: $REQ.query
+      - pattern: $REQ.params
+    pattern-sanitizers: &checked
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: encodeURIComponent(...)
+      # Checks from supabase/functions/_shared
+      - pattern: suitIdSegment(...)
+      - pattern: urlValue(...)
+    pattern-sinks:
+      - pattern: new Deno.Command(...)
+      - pattern: Deno.run(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $SSH.exec($CMD, ...)
+              - pattern: $SSH.execCommand($CMD, ...)
+          - metavariable-regex: {metavariable: $SSH, regex: "(?i).*(ssh|conn|client).*"}
+          - focus-metavariable: $CMD
+
+  - id: gate-js-request-to-sql
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A value from the request becomes part of a database command. Pass it as a parameter instead.
+    metadata: {gate: true, owasp: "A03:2021 Injection", cwe: "CWE-89"}
+    pattern-sources: *request
+    pattern-sanitizers: *checked
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.queryObject($SQL, ...)
+              - pattern: $DB.queryArray($SQL, ...)
+              - pattern: $DB.unsafe($SQL, ...)
+              - pattern: $DB.$queryRawUnsafe($SQL, ...)
+              - pattern: $DB.$executeRawUnsafe($SQL, ...)
+          - focus-metavariable: $SQL
+
+  - id: gate-js-request-to-address
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A value from the request chooses the address the server calls. It can reach internal servers or start their hooks. Check it first, and encode it with encodeURIComponent.
+    metadata: {gate: true, owasp: "A10:2021 Server-Side Request Forgery", cwe: "CWE-918"}
+    pattern-sources: *request
+    pattern-sanitizers: *checked
+    pattern-sinks:
+      - patterns:
+          - pattern: fetch($ADDRESS, ...)
+          - focus-metavariable: $ADDRESS
+
+  - id: gate-python-shell-command
+    languages: [python]
+    severity: ERROR
+    message: A shell command is built from values. Pass a list and leave shell=True out.
+    metadata: {gate: true, owasp: "A03:2021 Injection", cwe: "CWE-78"}
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+      - pattern-not: subprocess.$F("...", ..., shell=True, ...)
+
+  - id: gate-python-dynamic-code
+    languages: [python]
+    severity: ERROR
+    message: Text or stored data is run as code. If any part of it comes from outside, that is remote code execution.
+    metadata: {gate: true, owasp: "A08:2021 Software and Data Integrity Failures", cwe: "CWE-94"}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X, ...)
+              - pattern: exec($X, ...)
+          - pattern-not: eval("...", ...)
+          - pattern-not: exec("...", ...)
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.load($X)
+      - pattern: jinja2.Template($X).render(...)
