@@ -1,0 +1,50 @@
+name: Build check
+
+# Compiles the SDK on a GitHub-hosted macOS runner. Read only: no secrets, nothing is published.
+on:
+  push:
+    branches: [ci/build-check]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: master
+            ref: master
+          - name: pr-7
+            ref: 6b1d78851a0630858513413ecb1507a6140c9d52
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Compile
+        run: |
+          failed=0
+          step() {
+            label="$1"; shift
+            if "$@" > out.log 2>&1; then
+              echo "::notice title=$label::passed ($(grep -c 'warning:' out.log || true) warnings)"
+            else
+              failed=1
+              grep -E 'error:' out.log | sort -u | head -5 | while read -r line; do echo "::error title=$label::$line"; done
+              echo "::error title=$label::failed"
+              tail -40 out.log
+            fi
+          }
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          flags="-fsyntax-only -fobjc-arc -fmodules -isysroot $sdk -target arm64-apple-ios13.0-simulator -I Sources/include"
+          step "core debug" xcrun clang $flags -DDEBUG=1 Sources/*.m
+          step "core release" xcrun clang $flags -DNDEBUG=1 Sources/*.m
+          for config in Debug Release; do
+            step "package $config" xcodebuild -scheme Appgain -configuration $config -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+          done
+          exit $failed
