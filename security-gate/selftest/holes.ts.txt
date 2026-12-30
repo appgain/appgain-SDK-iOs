@@ -1,0 +1,14 @@
+// Holes planted on purpose. Nothing runs or ships this file: every scan must find each one,
+// which proves the scanner works. See expected.txt.
+import { exec } from "node:child_process";
+
+export async function holes(req: Request, db: any, ssh: any) {
+  const body = await req.json();
+  eval(body.code);
+  exec(`ping ${body.host}`);
+  new Deno.Command("sh", { args: ["-c", `ping ${body.host}`] });
+  ssh.exec(`restart ${body.name}`);
+  await db.query(`SELECT * FROM users WHERE id = '${body.id}'`);
+  await fetch(`http://${body.host}/status`);
+  document.body.innerHTML = body.html;
+}

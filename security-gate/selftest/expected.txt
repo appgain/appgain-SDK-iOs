@@ -1,0 +1,8 @@
+gate-js-dynamic-code
+gate-js-shell-command
+gate-js-request-to-command
+gate-js-request-to-sql
+gate-js-request-to-address
+gate-python-shell-command
+gate-python-dynamic-code
+insecure-document-method

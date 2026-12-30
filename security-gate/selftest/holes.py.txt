@@ -1,0 +1,8 @@
+"""Holes planted on purpose. Nothing runs or ships this file. See expected.txt."""
+import os
+import pickle
+
+
+def holes(request):
+    os.system("ping " + request.args["host"])
+    pickle.loads(request.data)

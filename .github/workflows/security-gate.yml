@@ -1,0 +1,60 @@
+name: Security gate
+
+# Checks the code for remote code execution and the OWASP Top 10: injection, unsafe HTML, calls to
+# addresses a visitor chose, keys in the code, packages with a critical hole.
+# security-gate/README.md says what blocks and what to do about a finding.
+#
+# It runs on GitHub's own machines and only reads the code: no secrets, no deploy rights.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_call: # a deploy workflow calls this and waits for it
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Everything below is pinned to an exact version, so a changed tool or rule cannot slip in or
+      # stop a deploy by surprise.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the scanners
+        env:
+          SEMGREP_RULES_COMMIT: bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3
+          GITLEAKS_VERSION: 8.30.0
+          GITLEAKS_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes \
+            --only-binary :all: -r security-gate/requirements.txt
+
+          git init --quiet "$RUNNER_TEMP/rules"
+          git -C "$RUNNER_TEMP/rules" fetch --quiet --depth 1 https://github.com/semgrep/semgrep-rules "$SEMGREP_RULES_COMMIT"
+          git -C "$RUNNER_TEMP/rules" checkout --quiet FETCH_HEAD
+
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check --quiet
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP/bin" gitleaks
+
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Check
+        env:
+          SEMGREP_RULES: ${{ runner.temp }}/rules
+        run: python3 security-gate/gate.py --report "$GITHUB_STEP_SUMMARY"
