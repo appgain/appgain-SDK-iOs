@@ -62,6 +62,7 @@
 //MARK:parse-masterKey
 -(NSString*) getParseMasterKey;
 -(void) setParseMasterKey :(NSString*)  key;
+-(void) removeStoredParseMasterKey;
 
 //MARK:first run
 -(NSString*) getFirstRun;

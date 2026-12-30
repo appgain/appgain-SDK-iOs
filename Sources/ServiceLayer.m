@@ -6,6 +6,13 @@
 
 #import "ServiceLayer.h"
 #import <WebKit/WebKit.h>
+
+// Requests and replies hold user data, so they are logged in debug builds only.
+#ifdef DEBUG
+#define AGLog(...) NSLog(__VA_ARGS__)
+#else
+#define AGLog(...) do {} while (0)
+#endif
 @implementation ServiceLayer
 WKWebView* webView;
 ///MARK: request for api
@@ -59,9 +66,6 @@ WKWebView* webView;
             
             if (![[tempKeys getAppID] isEqualToString:@""]){
                 [urlRequest addValue:[tempKeys getAppID] forHTTPHeaderField:@"appId"];
-            }
-            if (![[tempKeys getParseMasterKey] isEqualToString:@""]){
-                [urlRequest addValue:[tempKeys getParseMasterKey] forHTTPHeaderField:@"x-parse-master-key"];
             }
             if (![[tempKeys getParseAppID] isEqualToString:@""]){
                     [urlRequest addValue:[tempKeys getParseAppID] forHTTPHeaderField:@"x-parse-application-id"];
@@ -121,7 +125,7 @@ WKWebView* webView;
         }];
 
         NSString *parameterString = [parameterArray componentsJoinedByString:@"&"];
-        NSLog(@"Parameter String: %@", parameterString);
+        AGLog(@"Parameter String: %@", parameterString);
         url = [url stringByAppendingString:@"?"];
         url = [url stringByAppendingString:parameterString];
     }
@@ -138,9 +142,6 @@ WKWebView* webView;
     if (![[tempKeys getAppID] isEqualToString:@""]){
         [urlRequest addValue:[tempKeys getAppID] forHTTPHeaderField:@"appId"];
     }
-    if (![[tempKeys getParseMasterKey] isEqualToString:@""]){
-        [urlRequest addValue:[tempKeys getParseMasterKey] forHTTPHeaderField:@"x-parse-master-key"];
-    }
     if (![[tempKeys getParseAppID] isEqualToString:@""]){
         [urlRequest addValue:[tempKeys getParseAppID] forHTTPHeaderField:@"x-parse-application-id"];
     }
@@ -151,7 +152,7 @@ WKWebView* webView;
         [urlRequest addValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
         
         NSData *bodyData = [NSJSONSerialization dataWithJSONObject:dictionaryBody options:NSJSONWritingPrettyPrinted error:&error];
-        NSLog(@"body details %@",bodyData);
+        AGLog(@"body details %@",bodyData);
         [urlRequest setHTTPBody:bodyData];
     }
     
