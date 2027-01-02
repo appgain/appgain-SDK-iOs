@@ -767,10 +767,18 @@ trackUserForAdvertising :(BOOL) trackAdvertisingId
     }
         
     [Appgain logEvent:@"appPush" andAction:action extras:details whenFinish:^(NSURLResponse *response, NSMutableDictionary *result, NSError *error) {
-        if (userInfo[@"url"] != NULL) {
-            [[UIApplication sharedApplication] openURL:[NSURL URLWithString: userInfo[@"url"]] options:@{} completionHandler:^(BOOL success) {
-                
-            }];
+        // The url comes from the push payload. Refuse schemes that can install an app or
+        // run content; web links and app deep links are still opened.
+        id url = userInfo[@"url"];
+        if ([url isKindOfClass:[NSString class]] && [url length] > 0) {
+            NSURL *link = [NSURL URLWithString:url];
+            NSString *scheme = link.scheme.lowercaseString;
+            NSArray *blockedSchemes = @[@"itms-services", @"file", @"javascript", @"data"];
+            if (scheme.length > 0 && ![blockedSchemes containsObject:scheme]) {
+                [[UIApplication sharedApplication] openURL:link options:@{} completionHandler:^(BOOL success) {
+                    
+                }];
+            }
         }
     }];
     
